@@ -92,6 +92,15 @@ button.add{width:44px;height:44px;padding:0;border-radius:50%;background:var(--a
 .hist .item>div{min-width:0;overflow-wrap:anywhere}
 .hist .item>div.acts{flex:none;display:flex;overflow-wrap:normal}
 .hist button{white-space:nowrap}
+.thead{all:unset;box-sizing:border-box;flex:1;min-width:0;display:flex;align-items:center;gap:8px;cursor:pointer;font:600 17px/1.25 var(--display);color:var(--ink);padding:4px 0}
+.thead:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.thead span.nm{overflow-wrap:anywhere}
+.thead .chev{flex:none;width:9px;height:9px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s;margin:0 4px 3px 2px}
+.thead[aria-expanded=true] .chev{transform:rotate(-135deg);margin-bottom:-3px}
+.tk{padding:12px 14px;gap:8px}
+.tk.dn{opacity:.78}
+.tk .lvl{font-size:20px}
+.tk .det{display:flex;flex-direction:column;gap:12px;margin-top:4px}
 .reg{display:flex;flex-direction:column;gap:8px;padding:12px 14px;background:var(--bg);border:1px solid var(--line);border-radius:10px}
 .reg dl{margin:0;display:flex;flex-direction:column;gap:9px}
 .reg dt{font-size:12px;font-weight:600;color:var(--muted)}
@@ -107,7 +116,7 @@ svg text{fill:var(--muted);font:12px var(--text)}
   <header class="top">
     <div class="brand">
       <h1>Diario de mejora continua</h1>
-      <span class="sub"><b id="ver">Versión 23</b> · <span id="syncnote">Cargando…</span></span>
+      <span class="sub"><b id="ver">Versión 25</b> · <span id="syncnote">Cargando…</span></span>
     </div>
     <nav class="tabs" id="tabs" aria-label="Secciones">
       <a href="#hoy" data-v="hoy">Hoy</a>
@@ -138,13 +147,32 @@ const mudaName=k=>(MUDAS.find(m=>m[0]===k)||["",""])[1].split(" (")[0];
 const FACTOR={si:1.01,parcial:1.005,no:1};
 
 /* ---------- estado ---------- */
-let tasks=[],entries=[],view="hoy",formTask=null,showArchived=false,editTask=null,chartTask=null,confirmKey=null,calMonth=null;
+let tasks=[],entries=[],view="hoy",formTask=null,showArchived=false,editTask=null,chartTask=null,confirmKey=null,calMonth=null,openTask=null;
 let db=null,base=null,loaded=false,logSave=null,editingEntry=null,editFrom=null,entryFrom=null,backupMode=null,backupTxt="";
 
 /* ---------- persistencia: db privada del usuario + copia local ---------- */
 const LS="diario1pct.v1";
 function lsRead(){try{const j=JSON.parse(localStorage.getItem(LS)||"null");if(j){tasks=j.tasks||[];entries=j.entries||[]}}catch(e){}}
 function lsWrite(){try{localStorage.setItem(LS,JSON.stringify({tasks,entries}))}catch(e){}}
+/* borrador del registro: sobrevive si el móvil apaga la pantalla o recarga la página */
+const DK="diario1pct.draft";
+function draftRead(){try{return JSON.parse(localStorage.getItem(DK)||"null")}catch(e){return null}}
+function clearDraft(){try{localStorage.removeItem(DK)}catch(e){}}
+function saveDraft(){
+  const f=document.getElementById("logform");if(!f||!formTask)return;
+  const d={task:formTask,entry:editingEntry||null,from:entryFrom||null,at:Date.now(),f:{},r:{}};
+  f.querySelectorAll("input,textarea,select").forEach(el=>{
+    if(el.type==="radio"){if(el.checked)d.r[el.name]=el.value}
+    else if(el.id&&!el.readOnly)d.f[el.id]=el.value;
+  });
+  try{localStorage.setItem(DK,JSON.stringify(d))}catch(e){}
+}
+function applyDraft(f){
+  const d=draftRead();if(!d||d.task!==formTask||(d.entry||null)!==(editingEntry||null))return;
+  Object.keys(d.f||{}).forEach(id=>{const el=document.getElementById(id);if(el&&el.form===f)el.value=d.f[id]});
+  Object.keys(d.r||{}).forEach(n=>{const r=f.querySelector(`[name="${n}"][value="${d.r[n]}"]`);if(r)r.checked=true});
+  if(d.r&&d.r.status)f.dataset.status=d.r.status;
+}
 function note(t){$("#syncnote").textContent=t}
 function toast(t){const el=$("#toast");el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,2600)}
 async function put(col,obj){
@@ -155,6 +183,7 @@ async function put(col,obj){
 async function del(col,id){lsWrite();if(!base)return;try{await base.collection(col).doc(id).delete()}catch(e){}}
 async function boot(){
   lsRead();
+  {const d=draftRead();if(d&&tasks.some(t=>t.id===d.task)&&(!d.entry||entries.some(e=>e.id===d.entry))&&Date.now()-d.at<7*864e5){view="form";formTask=d.task;editingEntry=d.entry||null;entryFrom=d.from||null}}
   render();
   let timer=setTimeout(()=>{if(!loaded){note("Sin conexión con tu cuenta: usando este navegador");loaded=true}},10000);
   try{
@@ -253,6 +282,7 @@ function timeCard(t){
 
 /* ---------- vistas ---------- */
 function render(){
+  if(view!=="form")clearDraft();
   document.querySelectorAll("#tabs a").forEach(a=>a.setAttribute("aria-current",(a.dataset.v===(view==="form"?"hoy":view))?"page":"false"));
   const m=$("#main");
   m.innerHTML=view==="form"?vForm():view==="tareas"?vTareas():view==="progreso"?vProgreso():view==="metodo"?vMetodo():vHoy();
@@ -276,20 +306,25 @@ function vHoy(){
   let h=`<div class="row between"><div><span class="label">${esc(fmt(t0))}</span><h2>Hoy</h2></div><button class="add" data-act="newtask" aria-label="Nueva tarea" title="Nueva tarea">+</button></div>`;
   if(!ts.length)return h+emptyState();
   h+=`<div class="grid2"><div class="stat"><span class="label">Registros</span><b>${total}</b></div><div class="stat"><span class="label">Últimos 7 días</span><b>${week}</b></div></div>`;
-  h+=ts.map(t=>{
-    const es=eOf(t.id),last=es[es.length-1],doneToday=es.some(e=>e.date===t0),L=level(t.id),S=streak(t.id);
+  const isDone=t=>eOf(t.id).some(e=>e.date===t0);
+  const ord=ts.slice().sort((a,b)=>(isDone(a)-isDone(b))||((a.createdAt||0)-(b.createdAt||0)));
+  h+=ord.map(t=>{
+    const es=eOf(t.id),last=es[es.length-1],doneToday=isDone(t),L=level(t.id),S=streak(t.id),open=openTask===t.id;
+    const need2=last&&last.status==="skipped"&&!doneToday;
     let msg="";
-    if(last&&last.status==="skipped"&&!doneToday)msg=`<div class="banner">${last.date===t0?"":"La última vez no la hiciste. "}Nunca falles dos veces: hoy haz al menos la versión de 2 minutos${t.mini?`: ${esc(t.mini)}`:""}.</div>`;
-    return `<article class="card">
-      <div class="row between"><h3>${esc(t.name)}</h3><span class="lvl" title="Nivel acumulado">${x(L)}</span></div>
+    if(need2)msg=`<div class="banner">${last.date===t0?"":"La última vez no la hiciste. "}Nunca falles dos veces: hoy haz al menos la versión de 2 minutos${t.mini?`: ${esc(t.mini)}`:""}.</div>`;
+    return `<article class="card tk ${doneToday?"dn":""}">
+      <div class="row between" style="flex-wrap:nowrap"><button type="button" class="thead" data-act="toggle" data-id="${t.id}" aria-expanded="${open}"><span class="nm">${esc(t.name)}</span><i class="chev"></i></button><span class="lvl" title="Nivel acumulado">${x(L)}</span></div>
+      <div class="row"><span class="pill ${S?"good":""}">${S} ${S===1?"día":"días"} seguidos</span>${doneToday?`<span class="pill good">Registrada hoy</span>`:`<span class="pill warn">Pendiente</span>`}${need2?`<span class="pill warn">Haz la de 2 min</span>`:""}</div>
+      <div class="row"><button data-act="edittoday" data-id="${t.id}">Editar tarea</button><button class="primary" data-act="log" data-id="${t.id}">${doneToday?"Registrar otra vez":"Registrar"}</button></div>
+      ${open?`<div class="det">
       ${t.identity?`<p class="muted small">Soy alguien que ${esc(t.identity)}</p>`:""}
       ${t.stack||t.cue?`<p class="small"><b>Señal:</b> ${t.stack?`Después de ${esc(t.stack)}`:""}${t.stack&&t.cue?", ":""}${esc(t.cue||"")}</p>`:""}
       ${msg}
       ${timeLine(t.id)}
       ${regBlock(t.id)}
       ${t.standards&&t.standards.length?`<div class="small"><span class="label">Mi estándar actual</span><ul class="plain">${t.standards.slice(-3).map(s=>`<li>${esc(s.text)}</li>`).join("")}</ul></div>`:""}
-      <div class="row between"><div class="row"><span class="pill ${S?"good":""}">${S} ${S===1?"día":"días"} seguidos</span>${doneToday?`<span class="pill good">Registrada hoy</span>`:`<span class="pill warn">Pendiente</span>`}</div>
-      <div class="row"><button data-act="edittoday" data-id="${t.id}">Editar tarea</button><button class="primary" data-act="log" data-id="${t.id}">${doneToday?"Registrar otra vez":"Registrar"}</button></div></div>
+      </div>`:""}
     </article>`}).join("");
   return h;
 }
@@ -378,7 +413,10 @@ function bindForm(){
     else out.value=(cur&&cur.minutes&&!cur.start&&!cur.end)?dur(cur.minutes)+" (registro anterior, sin horas)":"—";
   };
   f.addEventListener("input",e=>{if(e.target.id==="lf-start"||e.target.id==="lf-end")upd()});
+  applyDraft(f);
   upd();
+  f.addEventListener("input",saveDraft);
+  f.addEventListener("change",()=>setTimeout(saveDraft,0));
   f.addEventListener("change",e=>{
     if(e.target.name==="status"){f.dataset.status=e.target.value;
       if(e.target.value==="skipped"&&!$("#lf-next").value)$("#lf-next").value="Hacer la versión de 2 minutos"+(t&&t.mini?": "+t.mini:"");}
@@ -562,6 +600,7 @@ document.addEventListener("click",async e=>{
   const a=b.dataset.act,id=b.dataset.id;
   if(a==="example"){await loadExample()}
   else if(a==="exportdata"){doExport()}
+  else if(a==="toggle"){openTask=openTask===id?null:id;render()}
   else if(a==="dlbackup"){try{await dlBackup()}catch(err){toast("No se pudo descargar: "+((err&&err.message)||err))}}
   else if(a==="pickrestore"){const i=$("#bk-restore");if(i){i.value="";i.click()}}
   else if(a==="copyexport"){copyExport()}
@@ -610,6 +649,8 @@ async function saveTask(){
   Object.assign(t,{name,identity:g("tf-identity"),stack:g("tf-stack"),cue:g("tf-cue"),mini:g("tf-mini"),reward:g("tf-reward")});
   editTask=null;if(editFrom==="hoy"||isNew)go("hoy");editFrom=null;render();window.scrollTo(0,0);toast(isNew?"Tarea guardada. Ya puedes registrarla desde Hoy.":"Tarea guardada");await put("tareas",t);
 }
+document.addEventListener("visibilitychange",()=>{if(document.hidden)saveDraft()});
+window.addEventListener("pagehide",saveDraft);
 document.addEventListener("submit",e=>{e.preventDefault()});
 const VIEWS=["hoy","tareas","progreso","metodo"];
 function go(v){
