@@ -92,6 +92,11 @@ button.add{width:44px;height:44px;padding:0;border-radius:50%;background:var(--a
 .hist .item>div{min-width:0;overflow-wrap:anywhere}
 .hist .item>div.acts{flex:none;display:flex;overflow-wrap:normal}
 .hist button{white-space:nowrap}
+.sw{display:flex;flex-direction:column;align-items:center;gap:12px;padding:14px;background:var(--bg);border:1px solid var(--line);border-radius:12px}
+.sw-d{font:700 44px/1 var(--display);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.sw-b{display:flex;gap:14px}
+.sw-b button{width:52px;height:52px;border-radius:50%;padding:0;display:grid;place-items:center}
+.sw-b svg{width:22px;height:22px;fill:currentColor}
 .thead{all:unset;box-sizing:border-box;flex:1;min-width:0;display:flex;align-items:center;gap:8px;cursor:pointer;font:600 17px/1.25 var(--display);color:var(--ink);padding:4px 0}
 .thead:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
 .thead span.nm{overflow-wrap:anywhere}
@@ -116,7 +121,7 @@ svg text{fill:var(--muted);font:12px var(--text)}
   <header class="top">
     <div class="brand">
       <h1>Diario de mejora continua</h1>
-      <span class="sub"><b id="ver">Versión 25</b> · <span id="syncnote">Cargando…</span></span>
+      <span class="sub"><b id="ver">Versión 27</b> · <span id="syncnote">Cargando…</span></span>
     </div>
     <nav class="tabs" id="tabs" aria-label="Secciones">
       <a href="#hoy" data-v="hoy">Hoy</a>
@@ -147,7 +152,7 @@ const mudaName=k=>(MUDAS.find(m=>m[0]===k)||["",""])[1].split(" (")[0];
 const FACTOR={si:1.01,parcial:1.005,no:1};
 
 /* ---------- estado ---------- */
-let tasks=[],entries=[],view="hoy",formTask=null,showArchived=false,editTask=null,chartTask=null,confirmKey=null,calMonth=null,openTask=null;
+let tasks=[],entries=[],view="hoy",formTask=null,showArchived=false,editTask=null,chartTask=null,confirmKey=null,calMonth=null,openTask=null,tm={acc:0,t0:null,fin:false},swTimer=null;
 let db=null,base=null,loaded=false,logSave=null,editingEntry=null,editFrom=null,entryFrom=null,backupMode=null,backupTxt="";
 
 /* ---------- persistencia: db privada del usuario + copia local ---------- */
@@ -158,9 +163,10 @@ function lsWrite(){try{localStorage.setItem(LS,JSON.stringify({tasks,entries}))}
 const DK="diario1pct.draft";
 function draftRead(){try{return JSON.parse(localStorage.getItem(DK)||"null")}catch(e){return null}}
 function clearDraft(){try{localStorage.removeItem(DK)}catch(e){}}
+function swMs(){return tm.acc+(tm.t0?Date.now()-tm.t0:0)}
 function saveDraft(){
   const f=document.getElementById("logform");if(!f||!formTask)return;
-  const d={task:formTask,entry:editingEntry||null,from:entryFrom||null,at:Date.now(),f:{},r:{}};
+  const d={task:formTask,entry:editingEntry||null,from:entryFrom||null,at:Date.now(),f:{},r:{},tm:tm};
   f.querySelectorAll("input,textarea,select").forEach(el=>{
     if(el.type==="radio"){if(el.checked)d.r[el.name]=el.value}
     else if(el.id&&!el.readOnly)d.f[el.id]=el.value;
@@ -172,6 +178,7 @@ function applyDraft(f){
   Object.keys(d.f||{}).forEach(id=>{const el=document.getElementById(id);if(el&&el.form===f)el.value=d.f[id]});
   Object.keys(d.r||{}).forEach(n=>{const r=f.querySelector(`[name="${n}"][value="${d.r[n]}"]`);if(r)r.checked=true});
   if(d.r&&d.r.status)f.dataset.status=d.r.status;
+  if(d.tm&&typeof d.tm.acc==="number")tm={acc:d.tm.acc,t0:d.tm.t0||null,fin:!!d.tm.fin};
 }
 function note(t){$("#syncnote").textContent=t}
 function toast(t){const el=$("#toast");el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,2600)}
@@ -214,7 +221,8 @@ function streak(id){
 const act=()=>tasks.filter(t=>!t.archived).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
 const x=n=>"×"+n.toFixed(3);
 const fm=n=>(Math.round(n*10)/10).toString().replace(".",",");
-const dur=n=>{n=Math.round(n*10)/10;if(n<60)return fm(n)+" min";const h=Math.floor(n/60),m=Math.round((n-h*60)*10)/10;return h+" h"+(m?" "+fm(m)+" min":"")};
+const hms=sec=>{sec=Math.max(0,Math.round(sec));const h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),q=sec%60;return String(h).padStart(2,"0")+":"+String(m).padStart(2,"0")+":"+String(q).padStart(2,"0")};
+const dur=n=>{if(n>0&&n<1)return Math.round(n*60)+" s";n=Math.round(n*10)/10;if(n<60)return fm(n)+" min";const h=Math.floor(n/60),m=Math.round((n-h*60)*10)/10;return h+" h"+(m?" "+fm(m)+" min":"")};
 function timeStats(id){
   const a=eOf(id).filter(e=>e.status==="done"&&e.minutes>0);
   if(!a.length)return null;
@@ -234,9 +242,8 @@ function regBlock(id){
     +row("Fecha",fmt(en.date))
     +row("¿Qué cambio pequeño voy a probar?",en.improvement)
     +row("Hacer: ¿Qué pasó?",ST_TXT[en.status])
-    +row("Hora de inicio",en.start)
-    +row("Hora de conclusión",en.end)
-    +row("Tiempo que tomó",en.minutes?dur(en.minutes):"")
+    +(en.start||en.end?row("Hora de inicio",en.start)+row("Hora de conclusión",en.end):"")
+    +row("Tiempo que tomó",en.minutes?hms(en.minutes*60)+" ("+dur(en.minutes)+")":"")
     +row("Verificar: ¿Funcionó el cambio?",sk?"":WK_TXT[en.worked])
     +row("¿Qué tan satisfecho quedé?",en.sat?en.sat+" de 5":"")
     +row("Lo que observé",sk?(en.why&&en.why.length?"Porqués: "+en.why.join(" → "):""):en.notes)
@@ -359,17 +366,18 @@ function vForm(){
   const t=tasks.find(t=>t.id===formTask);if(!t)return "";
   const es=eOf(t.id),last=es[es.length-1];
   const lastImp=es.slice().reverse().find(e=>e.improvement&&e.improvement.trim());
-  const prefill=lastImp?lastImp.improvement:(last&&last.next?last.next:"");
+  const prefill=(last&&last.next&&last.next.trim())?last.next.trim():(lastImp?lastImp.improvement:"");
   return `<div><span class="label">${esc(t.name)}</span><h2>${editingEntry?"Editar registro":"Registro"}</h2></div>
   <form class="card f" id="logform" data-status="done">
     <section><div class="step"><i>PLAN</i><h3>Mi 1% de esta vez</h3></div>
-      <label class="f" for="lf-imp">¿Qué cambio pequeño voy a probar?<small>Aparece la última mejora que registraste. Edítala si quieres probar otra.</small>
+      <label class="f" for="lf-imp">¿Qué cambio pequeño voy a probar?<small>Aparece tu «Mi siguiente 1%» del último registro; si lo dejaste vacío, la última mejora que probaste. Edítala si quieres probar otra.</small>
       <textarea id="lf-imp" placeholder="Dejar la plantilla abierta desde la mañana">${esc(prefill)}</textarea></label>
       <label class="f" for="lf-date">Fecha<input type="date" id="lf-date" value="${today()}" max="${today()}"></label></section>
     <section><div class="step"><i>HACER</i><h3>¿Qué pasó?</h3></div>
       <div class="seg" role="radiogroup" aria-label="Estado"><input type="radio" name="status" id="st-d" value="done" checked><label for="st-d">La hice completa</label><input type="radio" name="status" id="st-m" value="mini"><label for="st-m">Solo la versión de 2 min</label><input type="radio" name="status" id="st-s" value="skipped"><label for="st-s">No la hice</label></div>
-      <div class="row only-did" style="flex-wrap:nowrap;align-items:flex-start"><label class="f" for="lf-start" style="flex:1">Hora de inicio<input type="time" id="lf-start"></label><label class="f" for="lf-end" style="flex:1">Hora de conclusión<input type="time" id="lf-end"></label></div>
-      <label class="f only-did" for="lf-dur">Tiempo que tomó<small>Se calcula con las dos horas. ${timeHint(t.id)}</small><input type="text" id="lf-dur" readonly value="—" aria-live="polite" style="font-weight:600"></label>
+      <div class="sw only-did" role="group" aria-label="Cronómetro"><div class="sw-d" id="sw-d" role="timer" aria-live="off">00:00:00</div>
+        <div class="sw-b"><button type="button" class="primary" data-sw="play" id="sw-play" aria-label="Iniciar" title="Iniciar"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg></button><button type="button" data-sw="pause" id="sw-pause" aria-label="Pausar" title="Pausar"><svg viewBox="0 0 24 24"><path d="M6 4.5h4v15H6zM14 4.5h4v15h-4z"/></svg></button><button type="button" data-sw="stop" id="sw-stop" aria-label="Finalizar" title="Finalizar"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg></button><button type="button" data-sw="reset" id="sw-reset" aria-label="Reiniciar" title="Reiniciar"><svg viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 0 7 7h-2.5A4.5 4.5 0 1 1 12 7.5c1.2 0 2.3.5 3.1 1.3L12.5 11H19V4.5l-2.2 2.2A6.97 6.97 0 0 0 12 5z"/></svg></button></div></div>
+      <label class="f only-did" for="lf-dur">Tiempo que tomó<small>Se registra al pulsar ■ (finalizar). ${timeHint(t.id)}</small><input type="text" id="lf-dur" readonly value="—" aria-live="polite" style="font-weight:600"></label>
       <div class="only-skip" style="flex-direction:column;gap:10px"><p class="small muted">Cinco porqués: pregunta por qué una y otra vez hasta llegar a la causa, no al síntoma.</p>
         ${[1,2,3,4,5].map(i=>`<label class="f" for="lf-w${i}">${i===1?"No la hice. ¿Por qué?":"¿Y por qué?"}<input type="text" id="lf-w${i}"></label>`).join("")}</div></section>
     <section class="only-did"><div class="step"><i>VERIFICAR</i><h3>¿Funcionó el cambio?</h3></div>
@@ -400,20 +408,29 @@ function bindForm(){
     const chk=(n,v)=>{const r=f.querySelector(`[name="${n}"][value="${v}"]`);if(r)r.checked=true};
     $("#lf-imp").value=cur.improvement||"";$("#lf-date").value=cur.date;
     chk("status",cur.status);f.dataset.status=cur.status;
-    $("#lf-start").value=cur.start||"";$("#lf-end").value=cur.end||"";
     if(cur.status!=="skipped"){chk("worked",cur.worked);if(cur.sat)chk("sat",cur.sat);$("#lf-mu").value=cur.muda||"";$("#lf-notes").value=cur.notes||"";chk("act",cur.act)}
     (cur.why||[]).forEach((w,i)=>{const el=$("#lf-w"+(i+1));if(el)el.value=w});
     $("#lf-next").value=cur.next||"";
   }
-  const upd=()=>{
-    const a=$("#lf-start").value,b=$("#lf-end").value,d=calcMin(a,b),out=$("#lf-dur");
-    if(d!=null)out.value=d===0?"Revisa las horas: son iguales":dur(d)+(b<a?" (pasa de medianoche)":"");
-    else if(a&&!b)out.value="Falta la hora de conclusión";
-    else if(!a&&b)out.value="Falta la hora de inicio";
-    else out.value=(cur&&cur.minutes&&!cur.start&&!cur.end)?dur(cur.minutes)+" (registro anterior, sin horas)":"—";
-  };
-  f.addEventListener("input",e=>{if(e.target.id==="lf-start"||e.target.id==="lf-end")upd()});
+  tm={acc:0,t0:null,fin:false};
+  if(cur&&cur.status!=="skipped"&&cur.minutes>0){tm.acc=Math.round(cur.minutes*60)*1000;tm.fin=true}
   applyDraft(f);
+  const upd=()=>{
+    const ms=swMs(),d=$("#sw-d"),out=$("#lf-dur");if(!d||!out)return;
+    d.textContent=hms(ms/1000);
+    out.value=tm.fin&&ms>0?hms(ms/1000)+" ("+dur(ms/60000)+")":ms>0?(tm.t0?"Cronómetro en marcha… pulsa ■ para registrar":"Pulsa ■ para registrar el tiempo"):"—";
+    $("#sw-play").disabled=!!tm.t0;$("#sw-pause").disabled=!tm.t0;$("#sw-stop").disabled=!(ms>0&&(tm.t0||!tm.fin));$("#sw-reset").disabled=!(ms>0||tm.t0);
+  };
+  f.addEventListener("click",e=>{
+    const b=e.target.closest("[data-sw]");if(!b)return;const k=b.dataset.sw,now=Date.now();
+    if(k==="play"&&!tm.t0){tm.t0=now;tm.fin=false}
+    else if(k==="pause"&&tm.t0){tm.acc+=now-tm.t0;tm.t0=null}
+    else if(k==="stop"){if(tm.t0){tm.acc+=now-tm.t0;tm.t0=null}if(tm.acc>0){tm.fin=true;toast("Tiempo registrado: "+hms(tm.acc/1000))}else toast("Primero inicia el cronómetro")}
+    else if(k==="reset"){tm={acc:0,t0:null,fin:false}}
+    upd();saveDraft();
+  });
+  clearInterval(swTimer);swTimer=setInterval(()=>{if(!document.getElementById("sw-d")){clearInterval(swTimer);return}upd()},250);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden&&document.getElementById("sw-d"))upd()});
   upd();
   f.addEventListener("input",saveDraft);
   f.addEventListener("change",()=>setTimeout(saveDraft,0));
@@ -426,11 +443,11 @@ function bindForm(){
     const v=n=>(f.querySelector(`[name="${n}"]:checked`)||{}).value;
     const status=v("status"),skipped=status==="skipped";
     const cur0=editingEntry?entries.find(x=>x.id===editingEntry):null;
-    const sv=$("#lf-start").value,ev=$("#lf-end").value,cm=calcMin(sv,ev);
-    const minNew=cm!=null?cm:((cur0&&!cur0.start&&!cur0.end)?(cur0.minutes||0):0);
+    const ms=swMs();if(tm.t0){tm.acc=ms;tm.t0=null}
+    const minNew=skipped?0:ms/60000;
     const en={id:cur0?cur0.id:uid(),taskId:t.id,date:$("#lf-date").value||today(),ts:cur0?cur0.ts:Date.now(),status,
       improvement:$("#lf-imp").value.trim(),worked:skipped?"no":v("worked"),sat:skipped?0:+v("sat"),
-      minutes:skipped?0:minNew,start:skipped?"":sv,end:skipped?"":ev,muda:skipped?"":$("#lf-mu").value,notes:skipped?"":$("#lf-notes").value.trim(),
+      minutes:skipped?0:minNew,start:skipped?"":(cur0&&cur0.start)||"",end:skipped?"":(cur0&&cur0.end)||"",muda:skipped?"":$("#lf-mu").value,notes:skipped?"":$("#lf-notes").value.trim(),
       act:skipped?"ajustar":v("act"),next:$("#lf-next").value.trim(),
       why:skipped?[1,2,3,4,5].map(i=>$("#lf-w"+i).value.trim()).filter(Boolean):[]};
     if(cur0)entries=entries.map(x=>x.id===cur0.id?en:x);else entries.push(en);
