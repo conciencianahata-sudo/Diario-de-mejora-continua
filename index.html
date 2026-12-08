@@ -121,7 +121,7 @@ svg text{fill:var(--muted);font:12px var(--text)}
   <header class="top">
     <div class="brand">
       <h1>Diario de mejora continua</h1>
-      <span class="sub"><b id="ver">Versión 27</b> · <span id="syncnote">Cargando…</span></span>
+      <span class="sub"><b id="ver">Versión 28</b> · <span id="syncnote">Cargando…</span></span>
     </div>
     <nav class="tabs" id="tabs" aria-label="Secciones">
       <a href="#hoy" data-v="hoy">Hoy</a>
@@ -377,7 +377,9 @@ function vForm(){
       <div class="seg" role="radiogroup" aria-label="Estado"><input type="radio" name="status" id="st-d" value="done" checked><label for="st-d">La hice completa</label><input type="radio" name="status" id="st-m" value="mini"><label for="st-m">Solo la versión de 2 min</label><input type="radio" name="status" id="st-s" value="skipped"><label for="st-s">No la hice</label></div>
       <div class="sw only-did" role="group" aria-label="Cronómetro"><div class="sw-d" id="sw-d" role="timer" aria-live="off">00:00:00</div>
         <div class="sw-b"><button type="button" class="primary" data-sw="play" id="sw-play" aria-label="Iniciar" title="Iniciar"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg></button><button type="button" data-sw="pause" id="sw-pause" aria-label="Pausar" title="Pausar"><svg viewBox="0 0 24 24"><path d="M6 4.5h4v15H6zM14 4.5h4v15h-4z"/></svg></button><button type="button" data-sw="stop" id="sw-stop" aria-label="Finalizar" title="Finalizar"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg></button><button type="button" data-sw="reset" id="sw-reset" aria-label="Reiniciar" title="Reiniciar"><svg viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 0 7 7h-2.5A4.5 4.5 0 1 1 12 7.5c1.2 0 2.3.5 3.1 1.3L12.5 11H19V4.5l-2.2 2.2A6.97 6.97 0 0 0 12 5z"/></svg></button></div></div>
-      <label class="f only-did" for="lf-dur">Tiempo que tomó<small>Se registra al pulsar ■ (finalizar). ${timeHint(t.id)}</small><input type="text" id="lf-dur" readonly value="—" aria-live="polite" style="font-weight:600"></label>
+      <div class="f only-did" role="group" aria-label="Tiempo que tomó"><span class="label">Tiempo que tomó</span><small>Se llena al pulsar ■ (finalizar), o escríbelo tú. ${timeHint(t.id)}</small>
+        <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><label class="f" for="lf-h" style="flex:1">Horas<input type="number" inputmode="numeric" min="0" max="99" step="1" id="lf-h" placeholder="0"></label><label class="f" for="lf-m" style="flex:1">Minutos<input type="number" inputmode="numeric" min="0" step="1" id="lf-m" placeholder="0"></label><label class="f" for="lf-s" style="flex:1">Segundos<input type="number" inputmode="numeric" min="0" step="1" id="lf-s" placeholder="0"></label></div>
+        <p class="small" id="lf-dur" aria-live="polite" style="font-weight:600;margin:2px 0 0">—</p></div>
       <div class="only-skip" style="flex-direction:column;gap:10px"><p class="small muted">Cinco porqués: pregunta por qué una y otra vez hasta llegar a la causa, no al síntoma.</p>
         ${[1,2,3,4,5].map(i=>`<label class="f" for="lf-w${i}">${i===1?"No la hice. ¿Por qué?":"¿Y por qué?"}<input type="text" id="lf-w${i}"></label>`).join("")}</div></section>
     <section class="only-did"><div class="step"><i>VERIFICAR</i><h3>¿Funcionó el cambio?</h3></div>
@@ -418,7 +420,9 @@ function bindForm(){
   const upd=()=>{
     const ms=swMs(),d=$("#sw-d"),out=$("#lf-dur");if(!d||!out)return;
     d.textContent=hms(ms/1000);
-    out.value=tm.fin&&ms>0?hms(ms/1000)+" ("+dur(ms/60000)+")":ms>0?(tm.t0?"Cronómetro en marcha… pulsa ■ para registrar":"Pulsa ■ para registrar el tiempo"):"—";
+    out.textContent=tm.fin&&ms>0?"Registrado: "+hms(ms/1000)+" ("+dur(ms/60000)+")":ms>0?(tm.t0?"Cronómetro en marcha… pulsa ■ para registrar":"Pulsa ■ para registrar el tiempo"):"—";
+    const ae=document.activeElement,typing=ae&&(ae.id==="lf-h"||ae.id==="lf-m"||ae.id==="lf-s");
+    if(!typing){const T=tm.fin&&ms>0?Math.round(ms/1000):null;$("#lf-h").value=T==null?"":Math.floor(T/3600)||"";$("#lf-m").value=T==null?"":(Math.floor(T%3600/60)||"");$("#lf-s").value=T==null?"":(T%60||"")}
     $("#sw-play").disabled=!!tm.t0;$("#sw-pause").disabled=!tm.t0;$("#sw-stop").disabled=!(ms>0&&(tm.t0||!tm.fin));$("#sw-reset").disabled=!(ms>0||tm.t0);
   };
   f.addEventListener("click",e=>{
@@ -432,8 +436,18 @@ function bindForm(){
   clearInterval(swTimer);swTimer=setInterval(()=>{if(!document.getElementById("sw-d")){clearInterval(swTimer);return}upd()},250);
   document.addEventListener("visibilitychange",()=>{if(!document.hidden&&document.getElementById("sw-d"))upd()});
   upd();
-  f.addEventListener("input",saveDraft);
-  f.addEventListener("change",()=>setTimeout(saveDraft,0));
+  f.addEventListener("input",e=>{
+    if(e.target.id==="lf-h"||e.target.id==="lf-m"||e.target.id==="lf-s"){
+      const n=id=>Math.max(0,Math.floor(Number($("#"+id).value)||0));
+      const T=n("lf-h")*3600+n("lf-m")*60+n("lf-s");
+      tm=T>0?{acc:T*1000,t0:null,fin:true}:{acc:0,t0:null,fin:false};
+      const ms=swMs(),d=$("#sw-d");d.textContent=hms(ms/1000);
+      $("#lf-dur").textContent=T>0?"Registrado: "+hms(T)+" ("+dur(T/60)+")":"—";
+      $("#sw-play").disabled=false;$("#sw-pause").disabled=true;$("#sw-stop").disabled=true;$("#sw-reset").disabled=!(T>0);
+    }
+    saveDraft();
+  });
+  f.addEventListener("change",()=>setTimeout(()=>{upd();saveDraft()},0));
   f.addEventListener("change",e=>{
     if(e.target.name==="status"){f.dataset.status=e.target.value;
       if(e.target.value==="skipped"&&!$("#lf-next").value)$("#lf-next").value="Hacer la versión de 2 minutos"+(t&&t.mini?": "+t.mini:"");}
