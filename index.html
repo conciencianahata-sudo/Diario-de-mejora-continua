@@ -121,7 +121,7 @@ svg text{fill:var(--muted);font:12px var(--text)}
   <header class="top">
     <div class="brand">
       <h1>Diario de mejora continua</h1>
-      <span class="sub"><b id="ver">Versión 28</b> · <span id="syncnote">Cargando…</span></span>
+      <span class="sub"><b id="ver">Versión 29</b> · <span id="syncnote">Cargando…</span></span>
     </div>
     <nav class="tabs" id="tabs" aria-label="Secciones">
       <a href="#hoy" data-v="hoy">Hoy</a>
@@ -246,6 +246,7 @@ function regBlock(id){
     +row("Tiempo que tomó",en.minutes?hms(en.minutes*60)+" ("+dur(en.minutes)+")":"")
     +row("Verificar: ¿Funcionó el cambio?",sk?"":WK_TXT[en.worked])
     +row("¿Qué tan satisfecho quedé?",en.sat?en.sat+" de 5":"")
+    +row("Nivel de vitalidad",en.vit?en.vit+" de 5":"")
     +row("Lo que observé",sk?(en.why&&en.why.length?"Porqués: "+en.why.join(" → "):""):en.notes)
     +row("Actuar: ¿Qué hago con esto?",sk?"":ACT_TXT[en.act])
     +row("Mi siguiente 1%",en.next)
@@ -372,20 +373,23 @@ function vForm(){
     <section><div class="step"><i>PLAN</i><h3>Mi 1% de esta vez</h3></div>
       <label class="f" for="lf-imp">¿Qué cambio pequeño voy a probar?<small>Aparece tu «Mi siguiente 1%» del último registro; si lo dejaste vacío, la última mejora que probaste. Edítala si quieres probar otra.</small>
       <textarea id="lf-imp" placeholder="Dejar la plantilla abierta desde la mañana">${esc(prefill)}</textarea></label>
-      <label class="f" for="lf-date">Fecha<input type="date" id="lf-date" value="${today()}" max="${today()}"></label></section>
-    <section><div class="step"><i>HACER</i><h3>¿Qué pasó?</h3></div>
-      <div class="seg" role="radiogroup" aria-label="Estado"><input type="radio" name="status" id="st-d" value="done" checked><label for="st-d">La hice completa</label><input type="radio" name="status" id="st-m" value="mini"><label for="st-m">Solo la versión de 2 min</label><input type="radio" name="status" id="st-s" value="skipped"><label for="st-s">No la hice</label></div>
+      <label class="f" for="lf-date">Fecha<input type="date" id="lf-date" value="${today()}" max="${today()}"></label>
       <div class="sw only-did" role="group" aria-label="Cronómetro"><div class="sw-d" id="sw-d" role="timer" aria-live="off">00:00:00</div>
         <div class="sw-b"><button type="button" class="primary" data-sw="play" id="sw-play" aria-label="Iniciar" title="Iniciar"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg></button><button type="button" data-sw="pause" id="sw-pause" aria-label="Pausar" title="Pausar"><svg viewBox="0 0 24 24"><path d="M6 4.5h4v15H6zM14 4.5h4v15h-4z"/></svg></button><button type="button" data-sw="stop" id="sw-stop" aria-label="Finalizar" title="Finalizar"><svg viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg></button><button type="button" data-sw="reset" id="sw-reset" aria-label="Reiniciar" title="Reiniciar"><svg viewBox="0 0 24 24"><path d="M12 5a7 7 0 1 0 7 7h-2.5A4.5 4.5 0 1 1 12 7.5c1.2 0 2.3.5 3.1 1.3L12.5 11H19V4.5l-2.2 2.2A6.97 6.97 0 0 0 12 5z"/></svg></button></div></div>
       <div class="f only-did" role="group" aria-label="Tiempo que tomó"><span class="label">Tiempo que tomó</span><small>Se llena al pulsar ■ (finalizar), o escríbelo tú. ${timeHint(t.id)}</small>
         <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><label class="f" for="lf-h" style="flex:1">Horas<input type="number" inputmode="numeric" min="0" max="99" step="1" id="lf-h" placeholder="0"></label><label class="f" for="lf-m" style="flex:1">Minutos<input type="number" inputmode="numeric" min="0" step="1" id="lf-m" placeholder="0"></label><label class="f" for="lf-s" style="flex:1">Segundos<input type="number" inputmode="numeric" min="0" step="1" id="lf-s" placeholder="0"></label></div>
         <p class="small" id="lf-dur" aria-live="polite" style="font-weight:600;margin:2px 0 0">—</p></div>
+    </section>
+    <section><div class="step"><i>HACER</i><h3>¿Qué pasó?</h3></div>
+      <div class="seg" role="radiogroup" aria-label="Estado"><input type="radio" name="status" id="st-d" value="done" checked><label for="st-d">La hice completa</label><input type="radio" name="status" id="st-m" value="mini"><label for="st-m">Solo la versión de 2 min</label><input type="radio" name="status" id="st-s" value="skipped"><label for="st-s">No la hice</label></div>
       <div class="only-skip" style="flex-direction:column;gap:10px"><p class="small muted">Cinco porqués: pregunta por qué una y otra vez hasta llegar a la causa, no al síntoma.</p>
-        ${[1,2,3,4,5].map(i=>`<label class="f" for="lf-w${i}">${i===1?"No la hice. ¿Por qué?":"¿Y por qué?"}<input type="text" id="lf-w${i}"></label>`).join("")}</div></section>
+        ${[1,2,3,4,5].map(i=>`<label class="f" for="lf-w${i}">${i===1?"No la hice. ¿Por qué?":"¿Y por qué?"}<input type="text" id="lf-w${i}"></label>`).join("")}</div>
+      <label class="f only-did" for="lf-mu">Desperdicio que noté (muda)<select id="lf-mu">${MUDAS.map(m=>`<option value="${m[0]}">${esc(m[1])}</option>`).join("")}</select></label>
+</section>
     <section class="only-did"><div class="step"><i>VERIFICAR</i><h3>¿Funcionó el cambio?</h3></div>
       <div class="seg" role="radiogroup" aria-label="Resultado"><input type="radio" name="worked" id="wk-s" value="si" checked><label for="wk-s">Sí</label><input type="radio" name="worked" id="wk-p" value="parcial"><label for="wk-p">En parte</label><input type="radio" name="worked" id="wk-n" value="no"><label for="wk-n">No</label></div>
       <div><span class="label">¿Qué tan satisfecho quedé?</span><div class="seg" style="margin-top:6px" role="radiogroup" aria-label="Satisfacción">${[1,2,3,4,5].map(i=>`<input type="radio" name="sat" id="sa${i}" value="${i}" ${i===4?"checked":""}><label for="sa${i}">${i}</label>`).join("")}</div></div>
-      <label class="f" for="lf-mu">Desperdicio que noté (muda)<select id="lf-mu">${MUDAS.map(m=>`<option value="${m[0]}">${esc(m[1])}</option>`).join("")}</select></label>
+      <div><span class="label">Nivel de vitalidad</span><small class="muted" style="display:block;font-size:13px">1 = poca vitalidad · 5 = máxima vitalidad</small><div class="seg" style="margin-top:6px" role="radiogroup" aria-label="Nivel de vitalidad">${[1,2,3,4,5].map(i=>`<input type="radio" name="vit" id="vi${i}" value="${i}"><label for="vi${i}">${i}</label>`).join("")}</div></div>
       <label class="f" for="lf-notes">Lo que observé<textarea id="lf-notes" placeholder="Qué pasó realmente, sin juzgarlo"></textarea></label></section>
     <section><div class="step"><i>ACTUAR</i><h3>¿Qué hago con esto?</h3></div>
       <div class="seg only-did" role="radiogroup" aria-label="Decisión"><input type="radio" name="act" id="ac-e" value="estandarizar" checked><label for="ac-e">Queda como mi nueva forma</label><input type="radio" name="act" id="ac-a" value="ajustar"><label for="ac-a">Lo ajusto y lo pruebo otra vez</label><input type="radio" name="act" id="ac-d" value="descartar"><label for="ac-d">Lo descarto</label><input type="radio" name="act" id="ac-b" value="base"><label for="ac-b">Línea base</label></div>
@@ -410,7 +414,7 @@ function bindForm(){
     const chk=(n,v)=>{const r=f.querySelector(`[name="${n}"][value="${v}"]`);if(r)r.checked=true};
     $("#lf-imp").value=cur.improvement||"";$("#lf-date").value=cur.date;
     chk("status",cur.status);f.dataset.status=cur.status;
-    if(cur.status!=="skipped"){chk("worked",cur.worked);if(cur.sat)chk("sat",cur.sat);$("#lf-mu").value=cur.muda||"";$("#lf-notes").value=cur.notes||"";chk("act",cur.act)}
+    if(cur.status!=="skipped"){chk("worked",cur.worked);if(cur.sat)chk("sat",cur.sat);if(cur.vit)chk("vit",cur.vit);$("#lf-mu").value=cur.muda||"";$("#lf-notes").value=cur.notes||"";chk("act",cur.act)}
     (cur.why||[]).forEach((w,i)=>{const el=$("#lf-w"+(i+1));if(el)el.value=w});
     $("#lf-next").value=cur.next||"";
   }
@@ -460,7 +464,7 @@ function bindForm(){
     const ms=swMs();if(tm.t0){tm.acc=ms;tm.t0=null}
     const minNew=skipped?0:ms/60000;
     const en={id:cur0?cur0.id:uid(),taskId:t.id,date:$("#lf-date").value||today(),ts:cur0?cur0.ts:Date.now(),status,
-      improvement:$("#lf-imp").value.trim(),worked:skipped?"no":v("worked"),sat:skipped?0:+v("sat"),
+      improvement:$("#lf-imp").value.trim(),worked:skipped?"no":v("worked"),sat:skipped?0:+v("sat"),vit:skipped?0:(+v("vit")||0),
       minutes:skipped?0:minNew,start:skipped?"":(cur0&&cur0.start)||"",end:skipped?"":(cur0&&cur0.end)||"",muda:skipped?"":$("#lf-mu").value,notes:skipped?"":$("#lf-notes").value.trim(),
       act:skipped?"ajustar":v("act"),next:$("#lf-next").value.trim(),
       why:skipped?[1,2,3,4,5].map(i=>$("#lf-w"+i).value.trim()).filter(Boolean):[]};
